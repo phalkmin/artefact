@@ -42,6 +42,15 @@ def to_markdown(messages: list) -> str:
     return "\n".join(lines)
 
 
+def turn(agent, messages: list, text: str) -> str:
+    n = len(messages)
+    try:
+        return agent.reply(messages, text)
+    except Exception as e:  # network/auth errors: drop the half-finished turn, keep the chat alive
+        del messages[n:]
+        return f"[erro: {e}]"
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Empório da Música customer service agent")
     parser.add_argument("--resume", metavar="ID", help="continue a saved conversation")
@@ -72,11 +81,7 @@ def main(argv: list[str] | None = None) -> None:
             break
         if not text:
             continue
-        try:
-            answer = agent.reply(messages, text)
-        except Exception as e:  # network/auth errors: report and keep the chat alive
-            print(f"[erro: {e}]\n")
-            continue
+        answer = turn(agent, messages, text)
         save(conv_id, provider, messages)
         print(f"\nAssistente: {answer}\n")
     print(f"\nConversa salva: {conv_id}")

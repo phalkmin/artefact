@@ -80,3 +80,14 @@ def test_phone_must_match_fully():
     assert get_order_status(store, "98432-1098") == {"error": NOT_FOUND}  # no area code
     assert get_order_status(store, "4321098") == {"error": NOT_FOUND}
     assert sorted(o["order_id"] for o in get_order_status(store, "+55 (67) 98432-1098")["orders"]) == [1, 19]
+
+
+def test_wrong_argument_types_become_errors():
+    assert "error" in json.loads(run_tool(store, "get_order_status", {"email_or_phone": 67984321098}))
+    assert "error" in json.loads(run_tool(store, "search_products", {"query": 123}))
+
+
+def test_shared_email_is_ambiguous():
+    # customers 11 and 43 share this email; neither should see the other's orders
+    assert get_order_status(store, "bruno.martins@jmail.com") == {"error": NOT_FOUND}
+    assert get_order_status(store, "(67) 98543-2109")["orders"][0]["order_id"] == 10

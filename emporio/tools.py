@@ -64,9 +64,10 @@ def _contact_matches(customer: dict, contact: str) -> bool:
 
 
 def get_order_status(store: Store, email_or_phone: str, order_id: int | None = None) -> dict:
-    customer = next((c for c in store.customers.values() if _contact_matches(c, email_or_phone)), None)
-    if customer is None:
+    matches = [c for c in store.customers.values() if _contact_matches(c, email_or_phone)]
+    if len(matches) != 1:  # two customers share an email in the data; don't guess
         return {"error": NOT_FOUND}
+    customer = matches[0]
     orders = [o for o in store.orders.values() if o["customer_id"] == customer["customer_id"]]
     if order_id is not None:
         orders = [o for o in orders if int(o["order_id"]) == int(order_id)]
@@ -148,6 +149,6 @@ def run_tool(store: Store, name: str, args: dict) -> str:
     }
     try:
         result = tools[name](**args)
-    except (KeyError, TypeError, ValueError) as e:
+    except Exception as e:  # bad arguments from the model must not break the chat
         result = {"error": f"Invalid tool call {name}({args}): {e!r}"}
     return json.dumps(result, ensure_ascii=False)

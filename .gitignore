@@ -4,4 +4,5 @@ __pycache__/
 .env
 conversations/
 desafio_tecnico_ai_eng_artefact.pdf
-.DS_Store.superpowers/
+.DS_Store
+.superpowers/

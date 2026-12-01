@@ -60,3 +60,8 @@ def test_select_provider(env, expected):
 def test_select_provider_without_keys():
     with pytest.raises(RuntimeError, match="LLM_API_KEY"):
         select_provider({})
+
+
+def test_return_window_only_for_delivered_orders():
+    p = build_system_prompt(datetime(2026, 12, 1, 10, 30))
+    assert 'status "delivered"' in p and '"shipped"' in p

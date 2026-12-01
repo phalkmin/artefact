@@ -35,7 +35,7 @@ Other commands:
 ```bash
 uv run emporio --resume 20261201-153000   # continue a saved conversation
 uv run emporio --export 20261201-153000   # print it as Markdown
-uv run pytest                             # 47 tests, no API calls
+uv run pytest                             # 51 tests, no API calls
 ```
 
 Conversations are saved in `conversations/` after every message.
@@ -86,8 +86,9 @@ The system prompt holds the persona and tone from section 7 of the manual, the c
 | Product 136 is `discontinued` with 13 in stock; product 96 is `active` with 0 | Only `active` with stock > 0 is offered |
 | Order totals don't match item prices (order 3: 3450 vs 3498; order 20: 1400 vs 1488) | Shows the recorded total, never recalculates |
 | Promotions have no dates; products 93, 96 and 99 have more than one | Only `is_active = 1` counts; the highest discount wins if several are active |
+| Customers 11 and 43 share the email `bruno.martins@jmail.com` | That email matches nobody; the customer is asked for the phone instead |
 | Orders "pending" and "confirmed" since March 2026 | Reports the status and points the customer to the team |
-| No actual delivery date | `estimated_delivery` is used as the receipt date for the 7-day return window, and the agent says it's an estimate |
+| No actual delivery date | For `delivered` orders, `estimated_delivery` is used as the receipt date for the 7-day return window, and the agent says it's an estimate. `shipped` orders are treated as still in transit |
 
 ## Assumptions
 

@@ -45,3 +45,16 @@ def test_resumed_history_is_sent_unchanged(tmp_path, monkeypatch):
     client = FakeClaude([text_response("Claro!")])
     ClaudeAgent(load_store(), client).reply(messages, "e o endereço?")
     assert client.calls[0]["messages"][:2] == history
+
+
+class BrokenAgent:
+    def reply(self, messages, text):
+        messages.append({"role": "user", "content": text})
+        messages.append({"role": "assistant", "content": [{"type": "tool_use", "id": "1", "name": "x", "input": {}}]})
+        raise RuntimeError("network down")
+
+
+def test_failed_turn_is_rolled_back():
+    messages = [{"role": "user", "content": "oi"}, {"role": "assistant", "content": "Olá!"}]
+    assert cli.turn(BrokenAgent(), messages, "e aí?").startswith("[erro")
+    assert messages == [{"role": "user", "content": "oi"}, {"role": "assistant", "content": "Olá!"}]
