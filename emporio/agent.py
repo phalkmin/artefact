@@ -1,5 +1,6 @@
 """System prompt, provider selection and the Claude tool-use loop."""
 
+import json
 import os
 from collections.abc import Mapping
 from datetime import datetime
@@ -9,6 +10,8 @@ from emporio.tools import run_tool, tool_schemas
 
 MODEL = os.environ.get("EMPORIO_MODEL", "claude-opus-5-5")
 MAX_STEPS = 8
+# A provider-independent approximation; only API requests are bounded, not saved transcripts.
+MAX_HISTORY_CHARS = 40_000
 REFUSAL_TEXT = "Desculpe, não consigo ajudar com isso. Posso te ajudar com algo sobre nossos instrumentos?"
 FALLBACK_TEXT = (
     "Ops, me enrolei aqui. Pode repetir a pergunta? Se preferir, fale com a equipe "
@@ -56,6 +59,27 @@ def build_system_prompt(now: datetime) -> str:
     )
 
 
+def bounded_history(messages: list[dict], max_chars: int = MAX_HISTORY_CHARS) -> list[dict]:
+    """Keep the newest whole customer interactions within an approximate size budget."""
+    starts = [
+        i for i, message in enumerate(messages)
+        if message["role"] == "user" and isinstance(message.get("content"), str)
+    ]
+    if not starts:
+        return list(messages)
+    selected: list[dict] = []
+    size = 0
+    for i in range(len(starts) - 1, -1, -1):
+        end = starts[i + 1] if i + 1 < len(starts) else len(messages)
+        interaction = messages[starts[i]:end]
+        interaction_size = len(json.dumps(interaction, ensure_ascii=False))
+        if selected and size + interaction_size > max_chars:
+            break
+        selected[:0] = interaction
+        size += interaction_size
+    return selected
+
+
 def select_provider(env: Mapping[str, str] = os.environ) -> str:
     if env.get("LLM_PROVIDER"):
         return env["LLM_PROVIDER"]
@@ -94,7 +118,7 @@ class ClaudeAgent:
                 max_tokens=16000,
                 system=self.system,
                 tools=self.tools,
-                messages=messages,
+                messages=bounded_history(messages),
                 output_config={"effort": "low"},
                 betas=["server-side-fallback-2026-07-01"],
                 fallbacks="default",

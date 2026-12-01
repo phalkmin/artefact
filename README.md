@@ -35,7 +35,7 @@ Other commands:
 ```bash
 uv run emporio --resume 20261201-153000   # continue a saved conversation
 uv run emporio --export 20261201-153000   # print it as Markdown
-uv run pytest                             # 52 tests, no API calls
+uv run pytest                             # 57 tests, no API calls
 ```
 
 Conversations are saved in `conversations/` after every message.

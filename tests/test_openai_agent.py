@@ -38,3 +38,18 @@ def test_provider_extras_on_tool_calls_are_kept():
     messages = []
     OpenAIAgent(store, client).reply(messages, "x")
     assert messages[1]["tool_calls"][0]["extra_content"] == extra["extra_content"]
+
+
+def test_request_history_is_bounded_but_transcript_is_not():
+    client = FakeOpenAI([chat_text("ok")])
+    messages = [
+        {"role": "user", "content": "old" * 15000},
+        {"role": "assistant", "content": "old answer"},
+    ]
+    OpenAIAgent(store, client).reply(messages, "new")
+    assert client.calls[0]["messages"][1:] == [{"role": "user", "content": "new"}]
+    assert messages[:2] == [
+        {"role": "user", "content": "old" * 15000},
+        {"role": "assistant", "content": "old answer"},
+    ]
+    assert messages[-1] == {"role": "assistant", "content": "ok"}

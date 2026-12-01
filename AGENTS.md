@@ -6,7 +6,7 @@ Customer service agent for Empório da Música (fictional music store), built as
 
 ```bash
 uv sync
-uv run pytest                      # 52 tests, offline (fake API clients in tests/fakes.py)
+uv run pytest                      # 57 tests, offline (fake API clients in tests/fakes.py)
 set -a; source .env; set +a        # keys; see .env.example
 uv run emporio                     # chat; --resume ID, --export ID
 LLM_PROVIDER=openai uv run emporio # force the OpenAI-compatible backend

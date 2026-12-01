@@ -4,7 +4,7 @@ import json
 import os
 from datetime import datetime
 
-from emporio.agent import FALLBACK_TEXT, MAX_STEPS, build_system_prompt
+from emporio.agent import FALLBACK_TEXT, MAX_STEPS, bounded_history, build_system_prompt
 from emporio.data import Store
 from emporio.tools import run_tool, tool_schemas
 
@@ -28,7 +28,7 @@ class OpenAIAgent:
         for _ in range(MAX_STEPS):
             response = self.client.chat.completions.create(
                 model=self.model,
-                messages=[{"role": "system", "content": self.system}, *messages],
+                messages=[{"role": "system", "content": self.system}, *bounded_history(messages)],
                 tools=self.tools,
             )
             msg = response.choices[0].message
