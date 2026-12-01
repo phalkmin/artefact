@@ -16,8 +16,8 @@ def search_products(
     min_price: float | None = None,
     max_price: float | None = None,
     on_sale: bool = False,
-    limit: int = 10,
-) -> list[dict]:
+    limit: int = 20,
+) -> dict:
     tokens = normalize(query).split() if query else []
     results = []
     for p in store.products.values():
@@ -47,8 +47,9 @@ def search_products(
             "status": p.status,
             "purchasable": is_purchasable(p),
         })
-    results.sort(key=lambda r: r["promo_price"] or r["list_price"])
-    return results[:limit]
+    # purchasable first, so unavailable items never push sellable ones past the limit
+    results.sort(key=lambda r: (not r["purchasable"], r["promo_price"] or r["list_price"]))
+    return {"total_found": len(results), "products": results[:limit]}
 
 
 def _contact_matches(customer: dict, contact: str) -> bool:
@@ -99,7 +100,8 @@ def tool_schemas(store: Store) -> list[dict]:
             "name": "search_products",
             "description": "Search the instrument catalog. Use for any question about products, prices, "
             "promotions, payment conditions of a product, stock or availability. "
-            "Prices are in BRL; price filters apply to the price the customer pays.",
+            "Prices are in BRL; price filters apply to the price the customer pays. Returns up to 20 "
+            "products, purchasable ones first; total_found tells if there are more (then narrow the search).",
             "input_schema": {
                 "type": "object",
                 "properties": {

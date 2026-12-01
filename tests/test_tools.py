@@ -6,29 +6,41 @@ from emporio.tools import NOT_FOUND, get_order_status, run_tool, search_products
 store = load_store()
 
 
+def found(**kw):
+    return search_products(store, **kw)["products"]
+
+
 def test_budget_search_violoes():
     r = search_products(store, category="Violões", max_price=1000)
-    assert [p["id"] for p in r][:1] == [83]  # cheapest first
-    assert all(p["list_price"] <= 1000 for p in r)
+    assert r["total_found"] == 14
+    ids = [p["id"] for p in r["products"]]
+    assert ids[0] == 83  # cheapest purchasable first
+    assert {82, 91, 112} <= set(ids)  # were cut off when unavailable items took slots
+    assert [p["purchasable"] for p in r["products"]][-2:] == [False, False]  # unavailable last
+
+
+def test_limit_reports_total():
+    r = search_products(store, category="Violões", limit=5)
+    assert len(r["products"]) == 5 and r["total_found"] == 35
 
 
 def test_accent_and_case_insensitive():
-    assert search_products(store, query="TAKAMINE gd20")[0]["list_price"] == 2199
-    assert search_products(store, query="violao")  # matches "Violão" in descriptions
+    assert found(query="TAKAMINE gd20")[0]["list_price"] == 2199
+    assert found(query="violao")  # matches "Violão" in descriptions
 
 
 def test_unavailable_products_flagged():
-    p = search_products(store, query="Giannini GF-3D")[0]
+    p = found(query="Giannini GF-3D")[0]
     assert p["purchasable"] is False and p["stock"] == 0
 
 
 def test_promo_fields():
-    p = search_products(store, query="Kalani KAL-700T")[0]
+    p = found(query="Kalani KAL-700T")[0]
     assert (p["discount_percent"], p["promo_price"], p["pix_price"], p["max_installments"]) == (10, 323.1, None, 4)
 
 
 def test_on_sale_filter():
-    assert {p["id"] for p in search_products(store, on_sale=True)} == {127, 121, 90, 94}
+    assert {p["id"] for p in found(on_sale=True)} == {127, 121, 90, 94}
 
 
 def test_order_by_email_and_id():
