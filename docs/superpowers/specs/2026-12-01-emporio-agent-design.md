@@ -38,8 +38,17 @@ abstraction layers the reviewer has to learn; a ~25-line tool loop is clearer.
 
 ## Design
 
-**Model:** `claude-opus-5-5` through the official `anthropic` SDK, manual tool loop, `effort: low`
-(chat workload), server-side refusal fallback enabled. Model overridable via env var.
+**Model / providers:** two interchangeable backends sharing tools, prompt and `reply()` interface.
+
+- **Claude (default):** `claude-opus-5-5` via the official `anthropic` SDK, manual tool loop,
+  `effort: low` (chat workload), server-side refusal fallback. Used when `ANTHROPIC_API_KEY` is set.
+- **Any OpenAI-compatible endpoint (free fallback):** `openai` SDK with `LLM_BASE_URL`, `LLM_MODEL`,
+  `LLM_API_KEY` (Groq, Gemini, Cloudflare Workers AI, Ollama…; which one is decided later).
+  Used when only `LLM_API_KEY` is set. `LLM_PROVIDER=anthropic|openai` forces one.
+- Provider is fixed per conversation (saved in the conversation file); no mid-conversation
+  switching, because the two history formats differ and Claude's thinking blocks must be replayed
+  unchanged.
+- Budget: ~US$4 of Claude credit. Iterate on the free endpoint; record final examples on Claude.
 
 **Layout**
 
@@ -48,7 +57,8 @@ emporio/
   data.py      load + clean CSVs (stdlib csv), business rules (promo price, PIX, installments)
   policies.py  load data/policies.md, split by section
   tools.py     tool schemas + dispatch
-  agent.py     system prompt + tool loop
+  agent.py     system prompt, Claude tool loop, provider selection
+  openai_agent.py  same loop for OpenAI-compatible endpoints
   cli.py       terminal chat, saves/resumes conversations (JSON)
 data/          original CSVs + PDF, plus policies.md (one-time text extraction of the PDF)
 tests/         pytest for data/tools (no API calls)
@@ -96,7 +106,7 @@ search under budget, price check, return policy applied to a real order, out-of-
 
 ## Calls made without explicit user input
 
-- Claude Opus 5.5, low effort, refusal fallback on.
+- Claude Opus 5.5, low effort, refusal fallback on (user approved Claude + OpenAI-compatible fallback).
 - Policy PDF converted once to `data/policies.md` (reviewed) instead of parsing PDFs at runtime.
 - Challenge PDF (`desafio_tecnico_ai_eng_artefact.pdf`) kept out of the repo via `.gitignore`.
 - stdlib `csv` instead of pandas (64 products, 20 orders).

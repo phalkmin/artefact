@@ -6,7 +6,7 @@
 
 **Architecture:** Stdlib loaders build an in-memory `Store`; pure functions apply pricing rules; three tools expose search, verified order lookup and policy sections to Claude through a manual tool loop; a small CLI persists conversations as JSON and exports Markdown transcripts.
 
-**Tech Stack:** Python ≥3.12, `uv`, `anthropic` SDK, `pytest`.
+**Tech Stack:** Python ≥3.12, `uv`, `anthropic` SDK, `openai` SDK (for any OpenAI-compatible endpoint), `pytest`.
 
 **Spec:** `docs/superpowers/specs/2026-12-01-emporio-agent-design.md`
 
@@ -14,7 +14,9 @@
 
 - KISS: no frameworks, no pandas, no vector store. Short comments only where the "why" isn't obvious.
 - Code, comments, README in English. Everything the agent says to customers is in Brazilian Portuguese.
-- Model default `claude-opus-5-5`, overridable with env `EMPORIO_MODEL`. `output_config={"effort": "low"}`. Refusal fallback: `client.beta.messages.create(..., betas=["server-side-fallback-2026-07-01"], fallbacks="default")`.
+- Claude backend: model `claude-opus-5-5`, overridable with env `EMPORIO_MODEL`. `output_config={"effort": "low"}`. Refusal fallback: `client.beta.messages.create(..., betas=["server-side-fallback-2026-07-01"], fallbacks="default")`.
+- OpenAI-compatible backend: env `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` (no provider hard-coded).
+- Provider selection: `LLM_PROVIDER` (`anthropic`|`openai`) if set; else `anthropic` if `ANTHROPIC_API_KEY` is set; else `openai` if `LLM_API_KEY` is set; else a clear error naming both variables. Provider is fixed per conversation.
 - Store contact used everywhere: phone/WhatsApp `(67) 3341-4444`, email `contato@emporiodamusica.com.br`, address `Rua 14 de Maio, 3200 — Centro, Campo Grande - MS, 79202-333`.
 - Purchasable = `status == "active"` and `stock > 0`.
 - Only promotions with `is_active == 1` count; if several, the highest `discount_percent` wins.
@@ -51,7 +53,7 @@
   - `pix_price(p: Product, store: Store) -> float | None` (None when a promo is active)
   - `max_installments(amount: float) -> int`
 
-- [ ] **Step 1: Scaffold** — `uv init --package --name emporio` style `pyproject.toml` (requires-python ≥3.12, dependency `anthropic`, dev group `pytest`, script `emporio = "emporio.cli:main"`). Run `uv sync`. Expected: `.venv` created, no errors.
+- [ ] **Step 1: Scaffold** — `uv init --package --name emporio` style `pyproject.toml` (requires-python ≥3.12, dependencies `anthropic` and `openai`, dev group `pytest`, script `emporio = "emporio.cli:main"`). Run `uv sync`. Expected: `.venv` created, no errors.
 
 - [ ] **Step 2: Write failing tests** in `tests/test_data.py`:
 
@@ -210,9 +212,11 @@ def test_run_tool_policy():
 - Produces:
   - `MODEL = os.environ.get("EMPORIO_MODEL", "claude-opus-5-5")`
   - `build_system_prompt(now: datetime) -> str`
-  - `class Agent(store: Store, client=None, now: datetime | None = None)` — `client` defaults to `anthropic.Anthropic()`.
-  - `Agent.reply(messages: list[dict], user_text: str) -> str` — appends the user turn, runs the loop, appends every assistant/tool_result turn to `messages` (in place), returns the final assistant text. Assistant content is stored as `[b.model_dump(mode="json", exclude_none=True) for b in response.content]` so `messages` is always JSON-serializable.
-  - `MAX_STEPS = 8`; `REFUSAL_TEXT` / `FALLBACK_TEXT` Portuguese constants.
+  - `class ClaudeAgent(store: Store, client=None, now: datetime | None = None)` — `client` defaults to `anthropic.Anthropic()`.
+  - `ClaudeAgent.reply(messages: list[dict], user_text: str) -> str` — appends the user turn, runs the loop, appends every assistant/tool_result turn to `messages` (in place), returns the final assistant text. Assistant content is stored as `[b.model_dump(mode="json", exclude_none=True) for b in response.content]` so `messages` is always JSON-serializable.
+  - `MAX_STEPS = 8`; `REFUSAL_TEXT` / `FALLBACK_TEXT` Portuguese constants (shared with Task 5).
+  - `select_provider(env: Mapping[str, str] = os.environ) -> str` — returns `"anthropic"` or `"openai"` per Global Constraints; raises `RuntimeError` naming `ANTHROPIC_API_KEY` and `LLM_API_KEY` when neither is set.
+  - `make_agent(store: Store, provider: str)` — returns `ClaudeAgent` or (Task 5) `OpenAIAgent`; imports `openai_agent` lazily.
 
 - [ ] **Step 1: Write failing tests** in `tests/test_agent.py` with a fake client (`client.beta.messages.create` returns queued fake responses; fake blocks expose `.type`, `.text`/`.id`/`.name`/`.input` and `model_dump(**kw)` returning a dict):
 
@@ -220,26 +224,26 @@ def test_run_tool_policy():
 def test_tool_loop_runs_tool_and_returns_text():
     client = FakeClient([tool_use_response("get_policy", {"topic": "hours"}), text_response("Abrimos às 9h!")])
     messages = []
-    assert Agent(store, client).reply(messages, "Que horas abre?") == "Abrimos às 9h!"
+    assert ClaudeAgent(store, client).reply(messages, "Que horas abre?") == "Abrimos às 9h!"
     tool_result = messages[2]["content"][0]
     assert tool_result["type"] == "tool_result" and "09:00" in tool_result["content"]
     assert json.dumps(messages)  # serializable
 
 def test_bad_tool_call_does_not_crash():
     client = FakeClient([tool_use_response("nope", {}), text_response("ok")])
-    assert Agent(store, client).reply([], "oi") == "ok"
+    assert ClaudeAgent(store, client).reply([], "oi") == "ok"
 
 def test_refusal_returns_friendly_text():
     client = FakeClient([text_response("", stop_reason="refusal")])
-    assert Agent(store, client).reply([], "x") == REFUSAL_TEXT
+    assert ClaudeAgent(store, client).reply([], "x") == REFUSAL_TEXT
 
 def test_step_limit():
     client = FakeClient([tool_use_response("get_policy", {"topic": "hours"})] * 20)
-    assert Agent(store, client).reply([], "x") == FALLBACK_TEXT
+    assert ClaudeAgent(store, client).reply([], "x") == FALLBACK_TEXT
 
 def test_request_shape():
     client = FakeClient([text_response("oi")])
-    Agent(store, client).reply([], "oi")
+    ClaudeAgent(store, client).reply([], "oi")
     kw = client.calls[0]
     assert kw["model"] == MODEL and kw["output_config"] == {"effort": "low"}
     assert kw["fallbacks"] == "default" and kw["betas"] == ["server-side-fallback-2026-07-01"]
@@ -247,27 +251,79 @@ def test_request_shape():
 def test_system_prompt_has_date_and_rules():
     p = build_system_prompt(datetime(2026, 12, 1, 10, 30))
     assert "01/12/2026" in p and "terça-feira" in p and "(67) 3341-4444" in p
+
+@pytest.mark.parametrize("env,expected", [
+    ({"ANTHROPIC_API_KEY": "x"}, "anthropic"),
+    ({"LLM_API_KEY": "x"}, "openai"),
+    ({"ANTHROPIC_API_KEY": "x", "LLM_API_KEY": "y"}, "anthropic"),
+    ({"ANTHROPIC_API_KEY": "x", "LLM_PROVIDER": "openai"}, "openai"),
+])
+def test_select_provider(env, expected):
+    assert select_provider(env) == expected
+
+def test_select_provider_without_keys():
+    with pytest.raises(RuntimeError, match="LLM_API_KEY"):
+        select_provider({})
 ```
 
 - [ ] **Step 2: Run** `uv run pytest tests/test_agent.py -v` — Expected: FAIL.
 - [ ] **Step 3: Implement `emporio/agent.py`.** Manual loop: call `client.beta.messages.create(model, max_tokens=16000, system, tools, messages, output_config, betas, fallbacks)`; on `refusal` return `REFUSAL_TEXT`; on `tool_use` run every tool_use block and send **all** results in one user message; otherwise return joined text blocks. Pass the weekday name in Portuguese from a 7-item list (no locale dependency). System prompt (Portuguese or English, ≤ ~40 lines) covers: persona "assistente virtual da Empório da Música", tone from policy 7.1 (informal mas profissional, amigo que entende de música); current date/time and store hours so it can say when humans are back; always call a tool before stating price, stock, delivery or policy rules; show promo price with original price and %; PIX doesn't stack with promos; purchasable rules and suggest alternatives; orders need email or phone, never reveal other customers' data; the store sells only instruments — redirect accessories, politely decline unrelated topics; complaints → empathize and give contact; use the Global Constraints contact data; use `estimated_delivery` as receipt date for the 7-day window and say it's an estimate; don't invent anything not returned by tools.
 - [ ] **Step 4: Run** `uv run pytest -v` — Expected: all PASS.
-- [ ] **Step 5: Commit** — `git commit -m "feat: agent loop with tools and system prompt"`
+- [ ] **Step 5: Commit** — `git commit -m "feat: Claude agent loop with tools and system prompt"`
 
 ---
 
-### Task 5: CLI with persistence and transcript export
+### Task 5: OpenAI-compatible backend
+
+**Files:**
+- Create: `emporio/openai_agent.py`, `tests/test_openai_agent.py`
+
+**Interfaces:**
+- Consumes: Task 3 `tool_schemas`, `run_tool`; Task 4 `build_system_prompt`, `MAX_STEPS`, `FALLBACK_TEXT`.
+- Produces: `class OpenAIAgent(store: Store, client=None, now: datetime | None = None)` — `client` defaults to `openai.OpenAI(base_url=env LLM_BASE_URL, api_key=env LLM_API_KEY)`, model from `LLM_MODEL`; `OpenAIAgent.reply(messages: list[dict], user_text: str) -> str` with the same contract as `ClaudeAgent.reply`. Stored history is OpenAI chat format **without** the system message (prepended on each call): assistant turns stored as `message.model_dump(mode="json", exclude_none=True)`, tool results as `{"role": "tool", "tool_call_id": ..., "content": ...}`. Tools converted from `tool_schemas` as `{"type": "function", "function": {"name", "description", "parameters": input_schema}}`. Tool-call `arguments` arrive as a JSON string; invalid JSON → error tool result.
+
+- [ ] **Step 1: Write failing tests** in `tests/test_openai_agent.py` with a fake `client.chat.completions.create`:
+
+```python
+def test_tool_loop():
+    client = FakeOpenAI([tool_call_response("get_policy", '{"topic": "hours"}'), text_response("Abrimos às 9h!")])
+    messages = []
+    assert OpenAIAgent(store, client).reply(messages, "Que horas abre?") == "Abrimos às 9h!"
+    assert messages[2]["role"] == "tool" and "09:00" in messages[2]["content"]
+    assert client.calls[0]["messages"][0]["role"] == "system"
+    assert all(m["role"] != "system" for m in messages)
+    assert json.dumps(messages)
+
+def test_invalid_arguments_json():
+    client = FakeOpenAI([tool_call_response("get_policy", "{not json"), text_response("ok")])
+    assert OpenAIAgent(store, client).reply([], "x") == "ok"
+
+def test_tools_converted():
+    client = FakeOpenAI([text_response("oi")])
+    OpenAIAgent(store, client).reply([], "oi")
+    names = {t["function"]["name"] for t in client.calls[0]["tools"]}
+    assert names == {"search_products", "get_order_status", "get_policy"}
+```
+
+- [ ] **Step 2: Run** `uv run pytest tests/test_openai_agent.py -v` — Expected: FAIL.
+- [ ] **Step 3: Implement `emporio/openai_agent.py`** (same loop shape as `ClaudeAgent`; `finish_reason == "tool_calls"` or non-empty `tool_calls` → run tools).
+- [ ] **Step 4: Run** `uv run pytest -v` — Expected: all PASS.
+- [ ] **Step 5: Commit** — `git commit -m "feat: OpenAI-compatible backend as free fallback"`
+
+---
+
+### Task 6: CLI with persistence and transcript export
 
 **Files:**
 - Create: `emporio/cli.py`, `tests/test_cli.py`
 
 **Interfaces:**
-- Consumes: Task 4 `Agent`; Task 1 `load_store`.
+- Consumes: Task 4 `select_provider`, `make_agent`; Task 1 `load_store`.
 - Produces:
   - `CONVERSATIONS_DIR = Path("conversations")`
-  - `save(conv_id: str, messages: list) -> Path`, `load(conv_id: str) -> list` (JSON file `conversations/<id>.json` holding `{"id", "messages"}`)
-  - `to_markdown(messages: list) -> str` — `**Cliente:** ...` / `**Assistente:** ...` lines; tool calls shown as `> 🔧 tool_name(args-json)`; tool results and thinking blocks omitted.
-  - `main(argv: list[str] | None = None) -> None` — `emporio` starts a new chat (id = timestamp `YYYYmmdd-HHMMSS`), `--resume ID`, `--export ID` (prints Markdown and exits). Prompt `Você: `; `sair`/EOF/Ctrl-C exits; saves after each turn; prints the id at start. Missing credentials (`anthropic.AuthenticationError` or client init error) → one-line message mentioning `ANTHROPIC_API_KEY`, exit 1.
+  - `save(conv_id: str, provider: str, messages: list) -> Path`, `load(conv_id: str) -> tuple[str, list]` (JSON file `conversations/<id>.json` holding `{"id", "provider", "messages"}`)
+  - `to_markdown(messages: list) -> str` — `**Cliente:** ...` / `**Assistente:** ...` lines; tool calls shown as `> 🔧 tool_name(args-json)`; tool results and thinking blocks omitted. Handles both Claude (content blocks) and OpenAI (`tool_calls`, `role: tool`) histories.
+  - `main(argv: list[str] | None = None) -> None` — `emporio` starts a new chat (id = timestamp `YYYYmmdd-HHMMSS`), `--resume ID` (uses the provider stored in the file), `--export ID` (prints Markdown and exits). Prints provider and model at start. Prompt `Você: `; `sair`/EOF/Ctrl-C exits; saves after each turn; prints the id at start. Missing credentials (`select_provider` error, auth error or client init error) → one-line message, exit 1.
 
 - [ ] **Step 1: Write failing tests** in `tests/test_cli.py`:
 
@@ -275,8 +331,8 @@ def test_system_prompt_has_date_and_rules():
 def test_save_load_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "CONVERSATIONS_DIR", tmp_path)
     msgs = [{"role": "user", "content": "oi"}]
-    cli.save("abc", msgs)
-    assert cli.load("abc") == msgs
+    cli.save("abc", "openai", msgs)
+    assert cli.load("abc") == ("openai", msgs)
 
 def test_markdown_shows_tool_calls_not_results():
     msgs = [
@@ -289,8 +345,18 @@ def test_markdown_shows_tool_calls_not_results():
     assert "**Cliente:** Que horas abre?" in md and 'get_policy({"topic": "hours"})' in md
     assert "**Assistente:** Às 9h!" in md and "SECRET" not in md
 
+def test_markdown_openai_format():
+    msgs = [
+        {"role": "user", "content": "Que horas abre?"},
+        {"role": "assistant", "content": None, "tool_calls": [{"id": "1", "type": "function", "function": {"name": "get_policy", "arguments": '{"topic": "hours"}'}}]},
+        {"role": "tool", "tool_call_id": "1", "content": "SECRET"},
+        {"role": "assistant", "content": "Às 9h!"},
+    ]
+    md = cli.to_markdown(msgs)
+    assert 'get_policy({"topic": "hours"})' in md and "**Assistente:** Às 9h!" in md and "SECRET" not in md
+
 def test_resumed_history_is_sent_unchanged(tmp_path, monkeypatch):
-    # save a conversation, resume it via Agent.reply with a FakeClient, assert the
+    # save a conversation, resume it via ClaudeAgent.reply with a FakeClient, assert the
     # first API call's messages start with the stored history exactly
 ```
 
@@ -301,14 +367,14 @@ def test_resumed_history_is_sent_unchanged(tmp_path, monkeypatch):
 
 ---
 
-### Task 6: Real runs and example conversations
+### Task 7: Real runs and example conversations
 
-Needs `ANTHROPIC_API_KEY` (ask the user). This is the first time the real API is hit.
+First real API use. Iterate prompts on the free OpenAI-compatible endpoint (user picks which and provides `LLM_*` vars); record the final examples on Claude (`ANTHROPIC_API_KEY`, ~US$4 budget — keep reruns few).
 
 **Files:**
 - Create: `examples/01-violoes-ate-1000.md`, `examples/02-preco-takamine.md`, `examples/03-devolucao-pedido.md`, `examples/04-fora-do-escopo.md`, optionally `examples/05-promocao-parcelamento.md`
 
-- [ ] **Step 1: Smoke test** — `uv run emporio`, ask "Qual o endereço da loja?", exit, then `uv run emporio --resume <id>` and ask a follow-up. Expected: correct address with `(67) 3341-4444`; resume works without API errors (validates stored `model_dump` blocks are accepted back). If the API rejects stored blocks, fix serialization in `agent.py` and its test before continuing.
+- [ ] **Step 1: Smoke test, on each provider** — `uv run emporio`, ask "Qual o endereço da loja?", exit, then `uv run emporio --resume <id>` and ask a follow-up. Expected: correct address with `(67) 3341-4444`; resume works without API errors (validates stored `model_dump` blocks are accepted back). If the API rejects stored blocks, fix serialization in `agent.py` and its test before continuing.
 - [ ] **Step 2: Record scenarios**, exporting each with `uv run emporio --export <id> > examples/<file>.md`:
   1. "Quais opções de violões disponíveis custando até R$1000?" — lists only purchasable ones, mentions the out-of-stock Giannini GF-3D only as unavailable if at all.
   2. "Quanto custa o Takamine GD20?" then "e no PIX?" — R$2.199,00 and PIX R$2.089,05; installments.
@@ -320,12 +386,12 @@ Needs `ANTHROPIC_API_KEY` (ask the user). This is the first time the real API is
 
 ---
 
-### Task 7: README
+### Task 8: README
 
 **Files:**
 - Create: `README.md`
 
-- [ ] **Step 1: Write README** (concise, English). Sections: what it is (2 lines); Setup & run (`uv sync`, `export ANTHROPIC_API_KEY=...`, `uv run emporio`, `--resume`, `--export`, `EMPORIO_MODEL`, `uv run pytest`); Architecture (the 3 tools table + one-paragraph flow); Technical decisions (function calling vs SQL vs RAG, model/effort/fallback, manual loop, policies as Markdown sections, stdlib csv, JSON persistence, pricing in code); Data issues found and how they're handled (the spec's trap table); Assumptions; Known limitations & next steps (no real complaint ticketing, no human handoff, keyword search instead of semantic, no eval suite beyond examples, single-user CLI, no streaming); AI assistant usage (Claude Code: security/legitimacy check of files and company, brainstorming → spec → plan in `docs/superpowers/`, TDD execution, reviewing every change; what was decided by the author).
+- [ ] **Step 1: Write README** (concise, English). Sections: what it is (2 lines); Setup & run (`uv sync`, Claude via `ANTHROPIC_API_KEY` or free via `LLM_BASE_URL`/`LLM_MODEL`/`LLM_API_KEY` with one tested example config, `LLM_PROVIDER`, `uv run emporio`, `--resume`, `--export`, `EMPORIO_MODEL`, `uv run pytest`); Architecture (the 3 tools table + one-paragraph flow); Technical decisions (function calling vs SQL vs RAG, Claude + any OpenAI-compatible endpoint and why no mid-conversation switching, model/effort/refusal fallback, manual loop, policies as Markdown sections, stdlib csv, JSON persistence, pricing in code); Data issues found and how they're handled (the spec's trap table); Assumptions; Known limitations & next steps (no real complaint ticketing, no human handoff, keyword search instead of semantic, no eval suite beyond examples, single-user CLI, no streaming); AI assistant usage (Claude Code: security/legitimacy check of files and company, brainstorming → spec → plan in `docs/superpowers/`, TDD execution, reviewing every change; what was decided by the author).
 - [ ] **Step 2: Verify** every command in the README runs as written from a clean shell (`uv run pytest` passes; `uv run emporio --export <an example id>` works or is documented as needing a saved conversation).
 - [ ] **Step 3: Commit** — `git commit -m "docs: README"`
 
