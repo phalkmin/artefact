@@ -55,9 +55,11 @@ def _contact_matches(customer: dict, contact: str) -> bool:
     contact = contact.strip().lower()
     if "@" in contact:
         return contact == customer["email"].lower()
-    digits, known = re.sub(r"\D", "", contact), re.sub(r"\D", "", customer["phone"])
-    # accept the number with or without area code
-    return len(digits) >= 8 and (known.endswith(digits) or digits.endswith(known))
+    digits = re.sub(r"\D", "", contact)
+    if len(digits) == 13 and digits.startswith("55"):  # +55 country code
+        digits = digits[2:]
+    # exact match only: the contact is the customer's (weak) proof of identity
+    return digits == re.sub(r"\D", "", customer["phone"])
 
 
 def get_order_status(store: Store, email_or_phone: str, order_id: int | None = None) -> dict:
@@ -111,8 +113,8 @@ def tool_schemas(store: Store) -> list[dict]:
         },
         {
             "name": "get_order_status",
-            "description": "Look up a customer's orders (status, tracking, dates, items). Requires the email or "
-            "phone registered by the customer; ask for it first. order_id is optional.",
+            "description": "Look up a customer's orders (status, tracking, dates, items). Requires the full email or "
+            "phone (with area code) registered by the customer; ask for it first. order_id is optional.",
             "input_schema": {
                 "type": "object",
                 "properties": {

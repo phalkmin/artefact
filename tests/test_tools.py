@@ -62,3 +62,9 @@ def test_schemas():
     assert set(schemas) == {"search_products", "get_order_status", "get_policy"}
     assert "Violões" in schemas["search_products"]["input_schema"]["properties"]["category"]["enum"]
     assert schemas["get_order_status"]["input_schema"]["required"] == ["email_or_phone"]
+
+
+def test_phone_must_match_fully():
+    assert get_order_status(store, "98432-1098") == {"error": NOT_FOUND}  # no area code
+    assert get_order_status(store, "4321098") == {"error": NOT_FOUND}
+    assert sorted(o["order_id"] for o in get_order_status(store, "+55 (67) 98432-1098")["orders"]) == [1, 19]
