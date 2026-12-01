@@ -1,0 +1,20 @@
+[project]
+name = "emporio"
+version = "0.1.0"
+description = "Customer service agent for Empório da Música"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["anthropic", "openai"]
+
+[project.scripts]
+emporio = "emporio.cli:main"
+
+[dependency-groups]
+dev = ["pytest"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
