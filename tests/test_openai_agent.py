@@ -29,3 +29,12 @@ def test_tools_converted():
     OpenAIAgent(store, client).reply([], "oi")
     names = {t["function"]["name"] for t in client.calls[0]["tools"]}
     assert names == {"search_products", "get_order_status", "get_policy"}
+
+
+def test_provider_extras_on_tool_calls_are_kept():
+    # Gemini rejects the next request unless the tool call's thought signature is sent back
+    extra = {"extra_content": {"google": {"thought_signature": "abc"}}}
+    client = FakeOpenAI([chat_tool_call("get_policy", '{"topic": "hours"}', extra=extra), chat_text("ok")])
+    messages = []
+    OpenAIAgent(store, client).reply(messages, "x")
+    assert messages[1]["tool_calls"][0]["extra_content"] == extra["extra_content"]

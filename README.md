@@ -20,11 +20,11 @@ Two ways to connect a model:
 | Claude (default when the key is set) | `ANTHROPIC_API_KEY` | paid |
 | Any OpenAI-compatible endpoint | `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` | free tiers exist |
 
-Example free option, Google Gemini (key from aistudio.google.com):
+Tested free option, Google Gemini (key from aistudio.google.com):
 
 ```bash
 LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
-LLM_MODEL=gemini-3.8-flash
+LLM_MODEL=gemini-flash-lite-latest
 LLM_API_KEY=...
 ```
 
@@ -35,7 +35,7 @@ Other commands:
 ```bash
 uv run emporio --resume 20261201-153000   # continue a saved conversation
 uv run emporio --export 20261201-153000   # print it as Markdown
-uv run pytest                             # 51 tests, no API calls
+uv run pytest                             # 52 tests, no API calls
 ```
 
 Conversations are saved in `conversations/` after every message.

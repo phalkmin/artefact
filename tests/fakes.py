@@ -32,8 +32,13 @@ def chat_text(text):
     return SimpleNamespace(choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content=text, tool_calls=None))])
 
 
-def chat_tool_call(name, arguments, id="call_1"):
-    call = SimpleNamespace(id=id, type="function", function=SimpleNamespace(name=name, arguments=arguments))
+class ToolCall(SimpleNamespace):
+    def model_dump(self, **kwargs):
+        return {"id": self.id, "type": self.type, "function": vars(self.function), **self.extra}
+
+
+def chat_tool_call(name, arguments, id="call_1", extra=None):
+    call = ToolCall(id=id, type="function", function=SimpleNamespace(name=name, arguments=arguments), extra=extra or {})
     return SimpleNamespace(choices=[SimpleNamespace(finish_reason="tool_calls", message=SimpleNamespace(content=None, tool_calls=[call]))])
 
 

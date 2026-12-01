@@ -1,35 +1,37 @@
 **Cliente:** Oi, me arrependi da minha compra, posso devolver meu pedido?
 
+**Assistente:** Preciso do e-mail ou telefone do cadastro. Também posso já consultar a política de devolução.
+
 > 🔧 get_policy({"topic": "returns"})
 
-**Assistente:** Oi! Pode sim, na maioria dos casos 🙂 Pelas regras da loja, funciona assim:
+**Assistente:** Oi! Pode sim, dependendo do caso 🙂
 
-- **Prazo:** até 7 dias corridos depois de receber o produto. Não precisa explicar o motivo.
-- **Condição:** o produto tem que estar na embalagem original, sem sinais de uso e com todos os acessórios e manuais.
-- **Frete da devolução:** a loja paga.
-- **Reembolso:** volta na mesma forma de pagamento que você usou, em até 10 dias úteis.
+Nas compras online, você pode desistir em até **7 dias corridos depois de receber o produto**, sem precisar explicar o motivo. As condições são:
+- O produto precisa estar na embalagem original, sem sinais de uso e com todos os acessórios e manuais.
+- O frete da devolução fica por conta da loja.
+- O reembolso volta na mesma forma de pagamento que você usou, em até 10 dias úteis.
 
-Alguns itens não podem ser devolvidos: instrumentos personalizados ou com ajuste sob encomenda (setup, regulagem especial), produtos de liquidação marcados como "venda final" e boquilhas de instrumentos de sopro.
+Alguns itens não podem ser devolvidos: instrumentos com personalização ou ajuste sob encomenda (setup, regulagem especial), produtos de liquidação marcados como "venda final" e boquilhas de instrumentos de sopro.
 
-Pra eu conferir seu pedido e ver se ainda está no prazo, me passa o **e-mail ou telefone com DDD** do seu cadastro? Se tiver o número do pedido, manda também.
+Pra ver se o seu pedido ainda está no prazo, me passa o **e-mail ou o telefone (com DDD) do cadastro**? Se tiver o número do pedido, manda também que ajuda.
 
 **Cliente:** É o pedido 8, meu email é anacarol.ferreira@coldmail.com
 
 > 🔧 get_order_status({"email_or_phone": "anacarol.ferreira@coldmail.com", "order_id": 8})
 
-**Assistente:** Oi, Ana! Achei seu pedido:
+**Assistente:** Oi, Ana! Achei seu pedido nº 8:
 
-- **Pedido 8:** 1x Ukulele Kala KA-C Concert Mogno, R$ 349,90, pago no débito
-- **Data da compra:** 15/02/2026
-- **Previsão de entrega:** 28/02/2026 (o sistema só tem essa previsão, não a data em que você recebeu de fato)
+- **Produto:** Ukulele Kala KA-C Concert Mogno
+- **Data do pedido:** 15/02/2026
+- **Valor:** R$ 349,90 (débito)
+- **Status:** Enviado, ainda em trânsito no nosso sistema
+- **Rastreio:** BRJL5544332BR
 
-Considerando essa previsão, o prazo de 7 dias para desistir da compra terminou por volta de 07/03/2026. Então, infelizmente, o pedido não pode mais ser devolvido por arrependimento. 😕
+Como o sistema ainda mostra o pedido em trânsito, não consigo saber quando você recebeu. Por isso não dá pra eu confirmar se ainda está nos 7 dias pra devolução.
 
-Se o ukulele estiver com **defeito de fabricação**, o prazo de troca na loja (30 dias da compra) também já passou. Mas você pode acionar a **garantia do fabricante**, e a loja pode cuidar disso por você se você pedir.
+O melhor é falar com a nossa equipe, que vai verificar a entrega e cuidar da devolução com você. Eles estão atendendo agora (segunda a sexta, 9h às 18h):
+- **WhatsApp:** (67) 3341-4444
+- **E-mail:** contato@emporiodamusica.com.br
 
-Se a sua situação for diferente, por exemplo se o pedido **nunca chegou** ou chegou muito depois da previsão, fala com a equipe. A loja está aberta agora (seg–sex, 09h–18h):
-- WhatsApp: (67) 3341-4444
-- E-mail: contato@emporiodamusica.com.br
-
-Eles respondem em até 24 horas úteis. Posso te ajudar com mais alguma coisa?
+O retorno é em até 24 horas úteis. Na mensagem, informe o número do pedido (8) e o código de rastreio.
 

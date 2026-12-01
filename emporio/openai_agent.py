@@ -33,13 +33,11 @@ class OpenAIAgent:
             )
             msg = response.choices[0].message
             calls = msg.tool_calls or []
-            # stored by hand: some providers reject extra fields that model_dump() would include
+            # message built by hand (some providers reject unknown message fields), but tool calls keep
+            # provider extras: Gemini requires its thought_signature back on the next request
             turn = {"role": "assistant", "content": msg.content}
             if calls:
-                turn["tool_calls"] = [
-                    {"id": c.id, "type": "function", "function": {"name": c.function.name, "arguments": c.function.arguments}}
-                    for c in calls
-                ]
+                turn["tool_calls"] = [c.model_dump(mode="json", exclude_none=True) for c in calls]
             messages.append(turn)
             if not calls:
                 return msg.content or ""
